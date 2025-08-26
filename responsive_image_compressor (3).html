@@ -1,0 +1,236 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>FastTools — Image & PDF Compressor, Merger, Resizer</title>
+
+  <meta name="description" content="FastTools — free, fast and responsive browser-based file compressor. Compress images, merge PDFs, resize PDFs, and download optimized files. Works offline in your browser.">
+  <meta name="keywords" content="image compressor, pdf merger, pdf resizer, file optimizer, responsive tool">
+
+  <style>
+    :root{--bg:#0f1724;--card:#0b1220;--muted:#9aa4b2;--accent:#0b84ff;--radius:12px;--max-width:1100px;}
+    body{margin:0;font-family:Inter,system-ui;background:linear-gradient(180deg,#071023 0%, #071726 100%);color:#e6eef6;line-height:1.4;padding:24px;}
+    .container{max-width:var(--max-width);margin:auto}
+    header{text-align:center;padding:18px 0}
+    .logo .mark{width:48px;height:48px;border-radius:10px;background:linear-gradient(135deg,var(--accent),#6ce0ff);display:inline-flex;align-items:center;justify-content:center;font-weight:700;color:#022;margin-bottom:8px}
+    h1{margin:0;font-size:1.6rem}
+    p.lead{margin:6px 0 0;color:var(--muted)}
+    nav{margin:20px 0;display:flex;justify-content:center;gap:12px;flex-wrap:wrap}
+    nav button{background:var(--accent);color:#001;padding:10px 16px;border-radius:var(--radius);border:0;font-weight:600;cursor:pointer}
+    .card{background:linear-gradient(180deg,rgba(255,255,255,0.02),rgba(255,255,255,0.01));padding:18px;border-radius:var(--radius);box-shadow:0 8px 30px rgba(2,6,23,0.6);margin-bottom:20px}
+    .uploader{border:2px dashed rgba(255,255,255,0.04);padding:16px;border-radius:10px;text-align:center}
+    .btn{background:var(--accent);color:#001;padding:10px 14px;border-radius:10px;border:0;font-weight:600;cursor:pointer;margin-top:10px}
+    .muted{color:var(--muted)}
+    footer{color:var(--muted);font-size:0.85rem;padding:18px 0;text-align:center}
+    .preview{margin-top:12px;display:flex;flex-wrap:wrap;gap:16px}
+    .preview .item{display:flex;flex-direction:column;align-items:center;gap:6px}
+    .preview canvas{max-width:200px;border-radius:8px;box-shadow:0 2px 8px rgba(0,0,0,0.4)}
+    .filename{margin-top:8px;color:var(--muted);font-size:0.9rem;text-align:center}
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div class="logo">
+        <div class="mark">FT</div>
+        <h1>FastTools</h1>
+        <p class="lead">Compress Images • Merge PDFs • Resize PDFs — Free & Secure in Browser</p>
+      </div>
+    </header>
+
+    <nav>
+      <button onclick="showTab('imageTool')">Image Compressor</button>
+      <button onclick="showTab('pdfMerger')">PDF Merger</button>
+      <button onclick="showTab('pdfResizer')">PDF Resizer</button>
+    </nav>
+
+    <main>
+      <!-- Image Compressor -->
+      <section id="imageTool" class="card">
+        <h2>Image Compressor</h2>
+        <div class="uploader" id="imageUploader">
+          <input type="file" id="fileInput" accept="image/*" style="display:none" multiple>
+          <button class="btn" id="pickFiles">Select Images</button>
+          <p class="muted">Drag & drop images here (JPEG, PNG, WebP)</p>
+          <label>Quality: <input type="range" id="quality" min="0.1" max="1" step="0.1" value="0.7"></label>
+        </div>
+        <div id="gallery" class="preview"></div>
+      </section>
+
+      <!-- PDF Merger -->
+      <section id="pdfMerger" class="card" style="display:none">
+        <h2>PDF Merger</h2>
+        <div class="uploader" id="pdfUploader">
+          <input type="file" id="pdfInput" accept="application/pdf" style="display:none" multiple>
+          <button class="btn" id="pickPDFs">Select PDFs</button>
+          <p class="muted">Drag & drop multiple PDFs here to merge them</p>
+        </div>
+        <button class="btn" id="mergePDFs">Merge PDFs</button>
+        <div id="pdfList"></div>
+      </section>
+
+      <!-- PDF Resizer -->
+      <section id="pdfResizer" class="card" style="display:none">
+        <h2>PDF Resizer</h2>
+        <div class="uploader" id="resizeUploader">
+          <input type="file" id="resizePDFInput" accept="application/pdf" style="display:none">
+          <button class="btn" id="pickResizePDF">Select a PDF</button>
+          <p class="muted">Upload a PDF to resize its pages</p>
+          <div id="resizeFileName" class="filename"></div>
+        </div>
+        <label>Choose size:
+          <select id="resizeOption">
+            <option value="A4">A4</option>
+            <option value="Letter">Letter</option>
+            <option value="Legal">Legal</option>
+          </select>
+        </label>
+        <button class="btn" id="resizePDF">Resize PDF</button>
+      </section>
+    </main>
+
+    <footer>
+      <div class="muted">Made with ❤️ — All processing happens in your browser. No uploads to servers.</div>
+    </footer>
+  </div>
+
+  <!-- pdf-lib for PDF manipulation -->
+  <script src="https://cdn.jsdelivr.net/npm/pdf-lib/dist/pdf-lib.min.js"></script>
+
+  <script>
+    function showTab(tabId){
+      document.querySelectorAll('main section').forEach(sec=>sec.style.display='none');
+      document.getElementById(tabId).style.display='block';
+    }
+
+    // === Image Compressor ===
+    const fileInput = document.getElementById('fileInput');
+    const pickFiles = document.getElementById('pickFiles');
+    const gallery = document.getElementById('gallery');
+    const qualitySlider = document.getElementById('quality');
+
+    pickFiles.onclick = ()=> fileInput.click();
+
+    fileInput.onchange = e => handleFiles(e.target.files);
+
+    function handleFiles(files){
+      gallery.innerHTML = '';
+      [...files].forEach(file=>{
+        const reader = new FileReader();
+        reader.onload = ev => {
+          const img = new Image();
+          img.src = ev.target.result;
+          img.onload = ()=>{
+            const item = document.createElement('div');
+            item.className = 'item';
+
+            const canvas = document.createElement('canvas');
+            const ctx = canvas.getContext('2d');
+            canvas.width = img.width;
+            canvas.height = img.height;
+            ctx.drawImage(img,0,0);
+
+            const link = document.createElement('a');
+            link.innerText = 'Download';
+
+            item.appendChild(canvas);
+            item.appendChild(link);
+            gallery.appendChild(item);
+
+            function update(){
+              canvas.width = img.width;
+              canvas.height = img.height;
+              ctx.drawImage(img,0,0);
+              canvas.toBlob(blob=>{
+                const url = URL.createObjectURL(blob);
+                link.href = url;
+                link.download = 'compressed-'+file.name;
+              }, 'image/jpeg', parseFloat(qualitySlider.value));
+            }
+
+            update();
+            qualitySlider.oninput = update;
+          };
+        };
+        reader.readAsDataURL(file);
+      });
+    }
+
+    // === PDF Merger ===
+    const pdfInput = document.getElementById('pdfInput');
+    const pickPDFs = document.getElementById('pickPDFs');
+    const mergeBtn = document.getElementById('mergePDFs');
+    let pdfFiles = [];
+
+    pickPDFs.onclick = ()=> pdfInput.click();
+    pdfInput.onchange = e => { pdfFiles = Array.from(e.target.files); renderPDFList(); };
+
+    function renderPDFList(){
+      const list = document.getElementById('pdfList');
+      list.innerHTML = pdfFiles.map(f=>`<div>${f.name}</div>`).join('');
+    }
+
+    mergeBtn.onclick = async ()=>{
+      if(pdfFiles.length < 2){ alert('Select at least 2 PDFs'); return; }
+      const { PDFDocument } = PDFLib;
+      const mergedPdf = await PDFDocument.create();
+      for(const f of pdfFiles){
+        const bytes = await f.arrayBuffer();
+        const pdf = await PDFDocument.load(bytes);
+        const copiedPages = await mergedPdf.copyPages(pdf, pdf.getPageIndices());
+        copiedPages.forEach(p=> mergedPdf.addPage(p));
+      }
+      const mergedBytes = await mergedPdf.save();
+      downloadBlob(new Blob([mergedBytes],{type:'application/pdf'}), 'merged.pdf');
+    };
+
+    // === PDF Resizer ===
+    const resizeInput = document.getElementById('resizePDFInput');
+    const pickResizePDF = document.getElementById('pickResizePDF');
+    const resizeBtn = document.getElementById('resizePDF');
+    const resizeFileName = document.getElementById('resizeFileName');
+
+    pickResizePDF.onclick = ()=> resizeInput.click();
+
+    resizeInput.onchange = ()=>{
+      if(resizeInput.files.length){
+        resizeFileName.textContent = 'Selected: ' + resizeInput.files[0].name;
+      } else {
+        resizeFileName.textContent = '';
+      }
+    };
+
+    resizeBtn.onclick = async ()=>{
+      if(!resizeInput.files.length){ alert('Select a PDF first'); return; }
+      const { PDFDocument } = PDFLib;
+      const file = resizeInput.files[0];
+      const bytes = await file.arrayBuffer();
+      const pdf = await PDFDocument.load(bytes);
+      const resizeOption = document.getElementById('resizeOption').value;
+
+      let width=595, height=842; // A4 default
+      if(resizeOption==='Letter'){ width=612; height=792; }
+      if(resizeOption==='Legal'){ width=612; height=1008; }
+
+      const pages = pdf.getPages();
+      pages.forEach(p=> p.setSize(width,height));
+
+      const newBytes = await pdf.save();
+      downloadBlob(new Blob([newBytes],{type:'application/pdf'}), 'resized.pdf');
+
+      // reset input so same file can be selected again later
+      resizeInput.value = '';
+      resizeFileName.textContent = '';
+    };
+
+    // === Helpers ===
+    function downloadBlob(blob, filename){
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url; a.download = filename; a.click();
+      URL.revokeObjectURL(url);
+    }
+  </script>
+</body>
+</html>
